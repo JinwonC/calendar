@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>콘텐츠 캘린더</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root {
+  --bg: #f3f3f1;
+  --card: #ffffff;
+  --ink: #111111;
+  --muted: #6b6f76;
+  --line: #d9d9d6;
+  --reels-bg: #e3efff;  --reels: #2463c9;
+  --carousel-bg: #e2f6e4; --carousel: #23863a;
+  --ad-bg: #ffe5e2;     --ad: #cf3b2b;
+  --feed-bg: #f1e8ff;   --feed: #7046c2;
+  --story-bg: #fff1d6;  --story: #a66700;
+  --font: "Pretendard", "Apple SD Gothic Neo", -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+.page { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+.card { background: var(--card); border-radius: 24px; padding: 20px 16px 16px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+
+/* Header */
+.head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.head h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.02em; min-width: 7.5em; text-align: center; }
+.nav { width: 34px; height: 34px; border: 1px solid var(--ink); border-radius: 10px; background: #fff; font-size: 16px; line-height: 1; }
+.today-btn { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 7px 12px; font-size: 14px; }
+.spacer { flex: 1; }
+.add-btn { border: 1.5px solid var(--ink); background: #fff; border-radius: 12px; padding: 8px 14px; font-weight: 700; font-size: 15px; }
+.menu-btn { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 7px 10px; font-size: 14px; }
+
+.status { font-size: 13px; color: var(--muted); margin: 0 0 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #bbb; display: inline-block; }
+.dot.on { background: #2fb344; }
+.dot.err { background: var(--ad); }
+.legend { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+
+/* Grid */
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.dow { text-align: center; font-size: 15px; color: var(--muted); padding: 6px 0 10px; }
+.dow.sun { color: var(--ad); }
+.dow.sat { color: var(--reels); }
+.cell {
+  position: relative; min-height: 132px; border-right: 1.5px dashed var(--line); border-bottom: 1.5px dashed var(--line);
+  padding: 8px 6px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; overflow: hidden;
+  background-size: cover; background-position: center; cursor: pointer;
+}
+.grid .cell:nth-child(7n + 1) { border-left: 1.5px dashed var(--line); }
+.grid .cell.first-row { border-top: 1.5px dashed var(--line); }
+.cell.empty { cursor: default; background: transparent; border-color: transparent; }
+.cell.empty + .cell:not(.empty) { border-left: 1.5px dashed var(--line); }
+.cell:not(.empty):hover { background-color: #fafaf8; }
+.cell .num { font-size: 18px; font-weight: 700; line-height: 1; display: flex; align-items: center; gap: 4px; }
+.cell.today .num span { background: var(--ink); color: #fff; border-radius: 999px; padding: 4px 7px; }
+.cell .plus {
+  width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: #fff;
+  font-size: 12px; line-height: 15px; padding: 0; color: var(--muted);
+}
+.cell .plans { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.plan { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; text-align: center; }
+.plan .title { font-size: 12px; line-height: 1.3; font-weight: 600; word-break: keep-all; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.plan.done .title { text-decoration: line-through; opacity: .6; }
+.tag { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+.tag.reels { background: var(--reels-bg); color: var(--reels); }
+.tag.carousel { background: var(--carousel-bg); color: var(--carousel); }
+.tag.ad { background: var(--ad-bg); color: var(--ad); }
+.tag.feed { background: var(--feed-bg); color: var(--feed); }
+.tag.story { background: var(--story-bg); color: var(--story); }
+
+/* A day that already has a post: the first thumbnail fills the cell */
+.cell.has-post { color: #fff; }
+.cell.has-post::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.45)); }
+.cell.has-post > * { position: relative; }
+.cell.has-post .num { font-size: 24px; margin-top: auto; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+.cell.has-post .plans { margin-bottom: auto; }
+.cell.has-post .plan .title { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+.cell.has-post .plus { color: var(--ink); }
+.more { position: absolute !important; right: 5px; bottom: 5px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; font-weight: 700; border-radius: 8px; padding: 2px 6px; }
+.kind { position: absolute !important; left: 5px; top: 5px; background: rgba(0,0,0,.55); color: #fff; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 2px 5px; }
+
+/* Dialogs */
+dialog { border: 0; border-radius: 20px; padding: 0; width: min(440px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+dialog::backdrop { background: rgba(0,0,0,.35); }
+.dlg { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.dlg h2 { margin: 0; font-size: 18px; }
+.dlg label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.dlg input[type=text], .dlg input[type=date], .dlg textarea {
+  font: inherit; font-size: 15px; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px;
+}
+.dlg textarea { min-height: 70px; resize: vertical; }
+.types { display: flex; gap: 6px; flex-wrap: wrap; }
+.types input { position: absolute; opacity: 0; pointer-events: none; }
+.types label { flex-direction: row; }
+.types .tag { font-size: 13px; padding: 6px 10px; border: 2px solid transparent; cursor: pointer; }
+.types input:checked + .tag { border-color: currentColor; }
+.types input:focus-visible + .tag { outline: 2px solid var(--ink); outline-offset: 2px; }
+.check { flex-direction: row !important; align-items: center; color: var(--ink) !important; }
+.actions { display: flex; gap: 8px; margin-top: 4px; }
+.actions .grow { flex: 1; }
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 9px 14px; font-weight: 600; }
+.btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn.danger { color: var(--ad); border-color: #f3c3bd; }
+
+.day-posts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.day-posts a { position: relative; display: block; aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden; background: #eee center / cover; }
+.day-posts a span { position: absolute; left: 4px; top: 4px; background: rgba(0,0,0,.6); color: #fff; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 2px 5px; }
+.day-posts a time { position: absolute; right: 4px; bottom: 4px; background: rgba(0,0,0,.6); color: #fff; font-size: 10px; border-radius: 6px; padding: 2px 5px; }
+.day-plans { display: flex; flex-direction: column; gap: 6px; }
+.day-plans button { all: unset; cursor: pointer; display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.day-plans button.done span:last-child { text-decoration: line-through; opacity: .6; }
+.muted { color: var(--muted); font-size: 13px; margin: 0; }
+
+@media (max-width: 640px) {
+  .page { padding: 12px 6px 32px; }
+  .card { border-radius: 18px; padding: 14px 4px 8px; }
+  .head { padding: 0 6px; }
+  .head h1 { font-size: 20px; min-width: 0; }
+  .add-btn { padding: 6px 10px; font-size: 13px; }
+  .cell { min-height: 96px; padding: 5px 2px 4px; }
+  .cell .num { font-size: 15px; }
+  .cell .plus, .kind { display: none; }
+  .plan .title { font-size: 10.5px; }
+  .tag { font-size: 10px; padding: 1px 4px; }
+  .status { padding: 0 6px; }
+  .legend { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="card">
+    <div class="head">
+      <button class="nav" id="prev" aria-label="이전 달">‹</button>
+      <h1 id="title"></h1>
+      <button class="nav" id="next" aria-label="다음 달">›</button>
+      <button class="today-btn" id="today">오늘</button>
+      <div class="spacer"></div>
+      <button class="menu-btn" id="backup" title="계획 백업 / 불러오기">백업</button>
+      <button class="add-btn" id="add">+ 업로드 계획 추가</button>
+    </div>
+    <p class="status">
+      <span class="dot" id="dot"></span><span id="status-text">불러오는 중…</span>
+      <span class="legend" id="legend"></span>
+    </p>
+    <div class="grid" id="grid"></div>
+  </div>
+</div>
+
+<!-- Add / edit a plan -->
+<dialog id="plan-dlg">
+  <form class="dlg" method="dialog" id="plan-form">
+    <h2 id="plan-dlg-title">업로드 계획 추가</h2>
+    <label>날짜 <input type="date" name="date" required></label>
+    <div>
+      <div class="muted" style="margin-bottom:6px;font-weight:600">유형</div>
+      <div class="types" id="type-options"></div>
+    </div>
+    <label>제목 <input type="text" name="title" maxlength="60" placeholder="예: 올해 읽은 책 100권 책등" required></label>
+    <label>메모 <textarea name="memo" placeholder="촬영 포인트, 캡션 아이디어 등"></textarea></label>
+    <label class="check"><input type="checkbox" name="done"> 업로드 완료</label>
+    <div class="actions">
+      <button type="button" class="btn danger" id="plan-delete" hidden>삭제</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" value="cancel" id="plan-cancel">취소</button>
+      <button type="submit" class="btn primary">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- One day: its posts and plans -->
+<dialog id="day-dlg">
+  <div class="dlg">
+    <h2 id="day-title"></h2>
+    <div id="day-body"></div>
+    <div class="actions">
+      <button class="btn" id="day-add">+ 이 날짜에 계획 추가</button>
+      <span class="grow"></span>
+      <button class="btn primary" id="day-close">닫기</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Backup -->
+<dialog id="backup-dlg">
+  <div class="dlg">
+    <h2>계획 백업</h2>
+    <p class="muted">계획은 이 브라우저에만 저장돼요. 다른 기기로 옮기거나 백업하려면 파일로 내보내세요.</p>
+    <div class="actions">
+      <button class="btn" id="export">내보내기 (.json)</button>
+      <label class="btn" style="flex-direction:row;color:var(--ink);font-size:15px">불러오기<input type="file" id="import" accept="application/json" hidden></label>
+      <span class="grow"></span>
+      <button class="btn primary" id="backup-close">닫기</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const TYPES = {
+  reels:    '릴스',
+  carousel: '캐러셀',
+  feed:     '피드',
+  story:    '스토리',
+  ad:       '광고',
+};
+const STORE_KEY = 'content-calendar.plans.v1';
+const API_URL = '/api/instagram/media';
+
+const $ = (s) => document.querySelector(s);
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tag = (type) => `<span class="tag ${esc(type)}">${esc(TYPES[type] || type)}</span>`;
+
+// ---- State ----------------------------------------------------------------
+const now = new Date();
+let view = { year: now.getFullYear(), month: now.getMonth() }; // month is 0-based
+let plans = loadPlans();
+const postCache = new Map(); // "2026-12" -> { posts } | { error }
+let editingId = null;
+
+function loadPlans() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; } catch { return []; }
+}
+function savePlans() { localStorage.setItem(STORE_KEY, JSON.stringify(plans)); }
+
+// ---- Instagram posts ------------------------------------------------------
+async function loadPosts(year, month) {
+  const key = `${year}-${pad(month + 1)}`;
+  if (postCache.has(key)) return postCache.get(key);
+  let result;
+  try {
+    const r = await fetch(`${API_URL}?year=${year}&month=${month + 1}`);
+    const body = await r.json().catch(() => ({}));
+    result = r.ok ? { posts: body.posts || [] } : { error: body.error || `http_${r.status}`, message: body.message };
+  } catch (e) {
+    result = { error: 'offline', message: String(e) };
+  }
+  postCache.set(key, result);
+  return result;
+}
+
+function postKind(p) {
+  if (p.productType === 'REELS') return '릴스';
+  if (p.productType === 'STORY') return '스토리';
+  if (p.mediaType === 'CAROUSEL_ALBUM') return '캐러셀';
+  if (p.mediaType === 'VIDEO') return '영상';
+  return '피드';
+}
+
+function setStatus(result) {
+  const dot = $('#dot'), text = $('#status-text');
+  dot.className = 'dot';
+  if (!result.error) {
+    dot.classList.add('on');
+    text.textContent = `인스타그램 연결됨 · 이번 달 게시물 ${result.posts.length}개`;
+  } else if (result.error === 'not_configured' || result.error === 'offline' || result.error === 'http_404') {
+    text.textContent = '인스타그램 미연결 · 계획만 표시 중 (연결 방법은 calendar/README.md 참고)';
+  } else {
+    dot.classList.add('err');
+    text.textContent = `인스타그램 불러오기 실패: ${result.message || result.error}`;
+  }
+}
+
+// ---- Render ---------------------------------------------------------------
+$('#legend').innerHTML = Object.keys(TYPES).map(tag).join('');
+
+async function render() {
+  const { year, month } = view;
+  $('#title').textContent = `${year}년 ${month + 1}월`;
+  drawGrid([]); // draw plans immediately; thumbnails fill in once loaded
+  const result = await loadPosts(year, month);
+  if (view.year !== year || view.month !== month) return; // user moved on
+  setStatus(result);
+  drawGrid(result.posts || []);
+}
+
+function drawGrid(posts) {
+  const { year, month } = view;
+  const byDay = {};
+  for (const p of posts) {
+    const d = new Date(p.timestamp);
+    if (d.getFullYear() !== year || d.getMonth() !== month) continue;
+    (byDay[d.getDate()] ||= []).push(p);
+  }
+  for (const list of Object.values(byDay)) list.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+
+  const days = ['일', '월', '화', '수', '목', '금', '토'];
+  let html = days.map((d, i) => `<div class="dow ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</div>`).join('');
+
+  const firstDow = new Date(year, month, 1).getDay();
+  const last = new Date(year, month + 1, 0).getDate();
+  const todayKey = ymd(new Date());
+
+  for (let i = 0; i < firstDow; i++) html += `<div class="cell empty"></div>`;
+  for (let day = 1; day <= last; day++) {
+    const key = `${year}-${pad(month + 1)}-${pad(day)}`;
+    const dayPosts = byDay[day] || [];
+    const dayPlans = plans.filter((p) => p.date === key);
+    const firstRow = firstDow + day <= 7;
+    const thumb = dayPosts.find((p) => p.thumbnail);
+    const cls = ['cell', firstRow && 'first-row', key === todayKey && 'today', dayPosts.length && 'has-post'].filter(Boolean).join(' ');
+    const style = thumb ? ` style="background-image:url('${esc(thumb.thumbnail)}')"` : '';
+    html += `<div class="${cls}" data-date="${key}"${style}>
+      ${dayPosts.length ? `<span class="kind">${esc(postKind(dayPosts[0]))}</span>` : ''}
+      <div class="num"><span>${day}</span><button class="plus" data-add="${key}" aria-label="${month + 1}월 ${day}일에 계획 추가">+</button></div>
+      <div class="plans">${dayPlans.map((p) => `
+        <button class="plan ${p.done ? 'done' : ''}" data-plan="${esc(p.id)}">${tag(p.type)}<span class="title">${esc(p.title)}</span></button>`).join('')}
+      </div>
+      ${dayPosts.length > 1 ? `<span class="more">+${dayPosts.length - 1}</span>` : ''}
+    </div>`;
+  }
+  const trailing = (7 - ((firstDow + last) % 7)) % 7;
+  for (let i = 0; i < trailing; i++) html += `<div class="cell empty"></div>`;
+
+  const grid = $('#grid');
+  grid.innerHTML = html;
+  grid._posts = byDay;
+}
+
+// ---- Plan dialog ----------------------------------------------------------
+$('#type-options').innerHTML = Object.keys(TYPES).map((t) =>
+  `<label><input type="radio" name="type" value="${t}">${tag(t)}</label>`).join('');
+
+function openPlan(date, plan) {
+  const f = $('#plan-form');
+  editingId = plan ? plan.id : null;
+  $('#plan-dlg-title').textContent = plan ? '업로드 계획 수정' : '업로드 계획 추가';
+  f.date.value = plan ? plan.date : date;
+  f.title.value = plan ? plan.title : '';
+  f.memo.value = plan ? plan.memo || '' : '';
+  f.done.checked = plan ? !!plan.done : false;
+  f.querySelector(`input[name=type][value="${plan ? plan.type : 'reels'}"]`).checked = true;
+  $('#plan-delete').hidden = !plan;
+  $('#plan-dlg').showModal();
+  f.title.focus();
+}
+
+$('#plan-form').addEventListener('submit', (e) => {
+  const f = e.target;
+  const data = {
+    date: f.date.value,
+    type: f.type.value,
+    title: f.title.value.trim(),
+    memo: f.memo.value.trim(),
+    done: f.done.checked,
+  };
+  if (editingId) {
+    plans = plans.map((p) => (p.id === editingId ? { ...p, ...data } : p));
+  } else {
+    plans.push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), ...data });
+  }
+  savePlans();
+  const [y, m] = data.date.split('-').map(Number);
+  view = { year: y, month: m - 1 };
+  render();
+});
+$('#plan-cancel').addEventListener('click', () => $('#plan-dlg').close());
+$('#plan-delete').addEventListener('click', () => {
+  if (!confirm('이 계획을 삭제할까요?')) return;
+  plans = plans.filter((p) => p.id !== editingId);
+  savePlans();
+  $('#plan-dlg').close();
+  render();
+});
+
+// ---- Day dialog -----------------------------------------------------------
+let dayDate = null;
+function openDay(date) {
+  dayDate = date;
+  const [y, m, d] = date.split('-').map(Number);
+  const dow = '일월화수목금토'[new Date(y, m - 1, d).getDay()];
+  $('#day-title').textContent = `${m}월 ${d}일 (${dow})`;
+  const posts = ($('#grid')._posts || {})[d] || [];
+  const dayPlans = plans.filter((p) => p.date === date);
+  let html = '';
+  if (posts.length) {
+    html += `<div class="day-posts">${posts.map((p) => {
+      const t = new Date(p.timestamp);
+      return `<a href="${esc(p.permalink)}" target="_blank" rel="noopener" title="${esc(p.caption.slice(0, 120))}"
+        style="background-image:url('${esc(p.thumbnail || '')}')"><span>${esc(postKind(p))}</span><time>${pad(t.getHours())}:${pad(t.getMinutes())}</time></a>`;
+    }).join('')}</div>`;
+  }
+  if (dayPlans.length) {
+    html += `<div class="day-plans" style="margin-top:${posts.length ? 12 : 0}px">${dayPlans.map((p) =>
+      `<button class="${p.done ? 'done' : ''}" data-plan="${esc(p.id)}">${tag(p.type)}<span>${esc(p.title)}</span></button>`).join('')}</div>`;
+  }
+  if (!html) html = '<p class="muted">아직 게시물이나 계획이 없어요.</p>';
+  $('#day-body').innerHTML = html;
+  $('#day-dlg').showModal();
+}
+$('#day-close').addEventListener('click', () => $('#day-dlg').close());
+$('#day-add').addEventListener('click', () => { $('#day-dlg').close(); openPlan(dayDate); });
+$('#day-body').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-plan]');
+  if (!b) return;
+  $('#day-dlg').close();
+  openPlan(null, plans.find((p) => p.id === b.dataset.plan));
+});
+
+// ---- Grid clicks ----------------------------------------------------------
+$('#grid').addEventListener('click', (e) => {
+  const add = e.target.closest('[data-add]');
+  if (add) return openPlan(add.dataset.add);
+  const plan = e.target.closest('[data-plan]');
+  if (plan) return openPlan(null, plans.find((p) => p.id === plan.dataset.plan));
+  const cell = e.target.closest('.cell[data-date]');
+  if (cell) openDay(cell.dataset.date);
+});
+
+// ---- Header ---------------------------------------------------------------
+function shift(delta) {
+  const d = new Date(view.year, view.month + delta, 1);
+  view = { year: d.getFullYear(), month: d.getMonth() };
+  render();
+}
+$('#prev').addEventListener('click', () => shift(-1));
+$('#next').addEventListener('click', () => shift(1));
+$('#today').addEventListener('click', () => { const d = new Date(); view = { year: d.getFullYear(), month: d.getMonth() }; render(); });
+$('#add').addEventListener('click', () => {
+  const t = new Date();
+  const inView = t.getFullYear() === view.year && t.getMonth() === view.month;
+  openPlan(inView ? ymd(t) : `${view.year}-${pad(view.month + 1)}-01`);
+});
+document.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]') || e.target.closest('input, textarea')) return;
+  if (e.key === 'ArrowLeft') shift(-1);
+  if (e.key === 'ArrowRight') shift(1);
+});
+
+// ---- Backup ---------------------------------------------------------------
+$('#backup').addEventListener('click', () => $('#backup-dlg').showModal());
+$('#backup-close').addEventListener('click', () => $('#backup-dlg').close());
+$('#export').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(plans, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `content-plans-${ymd(new Date())}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$('#import').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data)) throw new Error('형식이 올바르지 않아요');
+    const valid = data.filter((p) => p && p.id && /^\d{4}-\d{2}-\d{2}$/.test(p.date) && p.title);
+    const ids = new Set(plans.map((p) => p.id));
+    const added = valid.filter((p) => !ids.has(p.id));
+    plans = plans.concat(added);
+    savePlans();
+    alert(`계획 ${added.length}개를 불러왔어요.`);
+    $('#backup-dlg').close();
+    render();
+  } catch (err) {
+    alert(`불러오기 실패: ${err.message}`);
+  }
+  e.target.value = '';
+});
+
+render();
+</script>
+</body>
+</html>

@@ -40,7 +40,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #bbb; display: inline-block; }
 .dot.on { background: #2fb344; }
 .dot.err { background: var(--ad); }
-.legend { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.legend { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+.heat-key { font-size: 11px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
+.heat-key i { width: 36px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #555, #e8284a); display: inline-block; }
 
 /* Grid */
 .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -78,6 +80,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* A day that already has a post: the first thumbnail fills the cell */
 .cell.has-post { color: #fff; }
 .cell.has-post::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.45)); }
+/* Above the month's average: a red wash and border that deepen with --heat (0–1) */
+.cell.hot::before { background: linear-gradient(rgba(235, 40, 70, calc(.15 + .35 * var(--heat))), rgba(150, 0, 30, calc(.35 + .3 * var(--heat)))); }
+.cell.hot::after { content: ""; position: absolute; inset: 0; border: calc(2px + 2px * var(--heat)) solid rgba(255, 60, 90, calc(.55 + .45 * var(--heat))); border-radius: 6px; pointer-events: none; }
+.trend { font-size: 10px; }
+.trend.up { color: #ffd0d8; }
+.trend.down { color: #c9d4ff; }
 .cell.has-post > * { position: relative; }
 .cell.has-post .num { font-size: 24px; margin-top: auto; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
 .cell.has-post .plans { margin-bottom: auto; }
@@ -133,20 +141,54 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .sync { font-size: 12px; color: var(--muted); }
 
 @media (max-width: 640px) {
-  .page { padding: 12px 6px 32px; }
-  .card { border-radius: 18px; padding: 14px 4px 8px; }
-  .head { padding: 0 6px; }
-  .head h1 { font-size: 20px; min-width: 0; }
-  .add-btn { padding: 6px 10px; font-size: 13px; }
-  .cell { min-height: 96px; padding: 5px 2px 4px; }
-  .cell .num { font-size: 15px; }
-  .cell .plus, .kind { display: none; }
-  .stats { font-size: 9.5px; }
-  .stats span:not(:first-child) { display: none; }
-  .plan .title { font-size: 10.5px; }
-  .tag { font-size: 10px; padding: 1px 4px; }
-  .status { padding: 0 6px; }
+  body { background: var(--card); }
+  .page { padding: 0 0 calc(24px + env(safe-area-inset-bottom)); }
+  .card { border-radius: 0; padding: 10px 0 0; box-shadow: none; }
+
+  /* Header: month on one row, actions on the next */
+  .head { padding: 0 12px; gap: 8px; margin-bottom: 8px; }
+  .head h1 { font-size: 21px; min-width: 0; flex: 1; text-align: left; order: -1; white-space: nowrap; }
+  .nav { width: 36px; height: 36px; }
+  .today-btn { padding: 8px 10px; }
+  .spacer { flex-basis: 100%; height: 0; order: 1; }   /* line break: actions go to row two */
+  .menu-btn, .add-btn { order: 2; }
+  .menu-btn, .add-btn { padding: 10px; font-size: 14px; border-radius: 12px; }
+  .menu-btn { flex: 1 1 28%; }   /* wide enough that both drop to a second row */
+  .add-btn { flex: 2 1 60%; }
+  .status { display: block; padding: 0 12px; font-size: 12px; margin-bottom: 8px; line-height: 1.5; }
+  .status .dot { margin-right: 4px; vertical-align: 1px; }
   .legend { display: none; }
+
+  /* Grid: tall cells like the thumbnails, edge to edge */
+  .dow { font-size: 12px; padding: 4px 0 6px; }
+  .cell { min-height: 0; aspect-ratio: 3 / 4.2; padding: 4px 2px 3px; gap: 2px; align-items: stretch; }
+  .grid .cell:nth-child(7n + 1) { border-left: 0; }
+  .cell .num { font-size: 13px; justify-content: center; }
+  .cell.today .num span { padding: 2px 5px; }
+  .cell .plus, .kind, .more { display: none; }
+  .cell.has-post .num { font-size: 16px; margin: 0; justify-content: flex-start; padding-left: 3px; }
+  .cell.hot::after { border-radius: 0; }
+  .stats { left: 1px; right: 1px; bottom: 3px; font-size: 10px; gap: 0; }
+  .stats span:not(:first-child) { display: none; }
+  .cell.has-post .plans { display: none; }
+
+  /* Plans: a coloured bar plus two lines of title */
+  .plan { align-items: stretch; gap: 1px; }
+  .plan .tag { font-size: 0; height: 3px; padding: 0; border-radius: 2px; }
+  .plan .tag.reels { background: var(--reels); }
+  .plan .tag.carousel { background: var(--carousel); }
+  .plan .tag.ad { background: var(--ad); }
+  .plan .tag.feed { background: var(--feed); }
+  .plan .tag.story { background: var(--story); }
+  .plan .title { font-size: 9.5px; line-height: 1.25; -webkit-line-clamp: 3; }
+  .cell .plans { gap: 3px; }
+
+  /* Dialogs become bottom sheets */
+  dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0; max-height: 88vh; overflow: auto; }
+  .dlg { padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .dlg input[type=text], .dlg input[type=date], .dlg input[type=password], .dlg textarea { font-size: 16px; } /* no iOS zoom */
+  .btn { padding: 12px 14px; }
+  .post-row a.thumb { flex-basis: 72px; height: 90px; }
 }
 </style>
 </head>
@@ -374,7 +416,8 @@ function setStatus(result) {
 }
 
 // ---- Render ---------------------------------------------------------------
-$('#legend').innerHTML = Object.keys(TYPES).map(tag).join('');
+$('#legend').innerHTML = Object.keys(TYPES).map(tag).join('')
+  + '<span class="heat-key" title="그 달 평균보다 조회수가 높을수록 빨갛게 표시돼요">평균 <i></i> 높음</span>';
 
 async function render() {
   const { year, month } = view;
@@ -397,6 +440,16 @@ function drawGrid(posts) {
   }
   for (const list of Object.values(byDay)) list.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 
+  // How each day did against the month's average (views, else reach, else likes).
+  const dayScore = {};
+  const metric = ['views', 'reach', 'likes'].find((k) => posts.some((p) => p[k] != null));
+  if (metric) {
+    for (const [d, list] of Object.entries(byDay)) dayScore[d] = list.reduce((a, p) => a + (p[metric] || 0), 0);
+  }
+  const scores = Object.values(dayScore);
+  const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+  grid_avg = { metric, avg };
+
   const days = ['일', '월', '화', '수', '목', '금', '토'];
   let html = days.map((d, i) => `<div class="dow ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</div>`).join('');
 
@@ -411,8 +464,12 @@ function drawGrid(posts) {
     const dayPlans = plans.filter((p) => p.date === key);
     const firstRow = firstDow + day <= 7;
     const thumb = dayPosts.find((p) => p.thumbnail);
-    const cls = ['cell', firstRow && 'first-row', key === todayKey && 'today', dayPosts.length && 'has-post'].filter(Boolean).join(' ');
-    const style = thumb ? ` style="background-image:url('${esc(thumb.thumbnail)}')"` : '';
+    const ratio = avg && dayScore[day] != null ? dayScore[day] / avg : null;
+    // 1× average → no colour; 2.5× or more → full red
+    const heat = ratio && ratio > 1 ? Math.min(1, (ratio - 1) / 1.5) : 0;
+    const cls = ['cell', firstRow && 'first-row', key === todayKey && 'today', dayPosts.length && 'has-post', heat > 0 && 'hot'].filter(Boolean).join(' ');
+    const styles = [thumb && `background-image:url('${esc(thumb.thumbnail)}')`, heat > 0 && `--heat:${heat.toFixed(2)}`].filter(Boolean);
+    const style = styles.length ? ` style="${styles.join(';')}"` : '';
     html += `<div class="${cls}" data-date="${key}"${style}>
       ${dayPosts.length ? `<span class="kind">${esc(postKind(dayPosts[0]))}</span>` : ''}
       <div class="num"><span>${day}</span><button class="plus" data-add="${key}" aria-label="${month + 1}월 ${day}일에 계획 추가">+</button></div>
@@ -421,7 +478,7 @@ function drawGrid(posts) {
       </div>
       ${dayPosts.length > 1 ? `<span class="more">+${dayPosts.length - 1}</span>` : ''}
       ${dayPosts.some((p) => p.isAd) ? '<span class="adflag">광고</span>' : ''}
-      ${dayPosts.length ? cellStats(dayPosts) : ''}
+      ${dayPosts.length ? cellStats(dayPosts, ratio) : ''}
     </div>`;
   }
   const trailing = (7 - ((firstDow + last) % 7)) % 7;
@@ -433,13 +490,16 @@ function drawGrid(posts) {
 }
 
 // Totals for a day's posts: views (or reach) and likes.
-function cellStats(list) {
+function cellStats(list, ratio) {
   const sum = (k) => list.some((p) => p[k] != null) ? list.reduce((a, p) => a + (p[k] || 0), 0) : null;
   const views = sum('views') ?? sum('reach');
   const likes = sum('likes');
-  const comments = sum('comments');
-  return `<span class="stats">${views != null ? `<span>▶ ${num(views)}</span>` : ''}${likes != null ? `<span>♥ ${num(likes)}</span>` : ''}${comments != null ? `<span class="opt">💬 ${num(comments)}</span>` : ''}</span>`;
+  const trend = ratio == null ? '' : ratio >= 1 ? '<span class="trend up">▲</span>' : '<span class="trend down">▼</span>';
+  const first = views != null ? `▶ ${num(views)}` : likes != null ? `♥ ${num(likes)}` : '';
+  const second = views != null && likes != null ? `<span>&nbsp;·&nbsp;♥ ${num(likes)}</span>` : '';
+  return `<span class="stats"><span>${first}${trend}</span>${second}</span>`;
 }
+let grid_avg = { metric: null, avg: 0 };
 
 // ---- Plan dialog ----------------------------------------------------------
 $('#type-options').innerHTML = Object.keys(TYPES).map((t) =>
@@ -505,6 +565,8 @@ function openDay(date) {
   if (posts.length) {
     html += `<div>${posts.map((p) => {
       const t = new Date(p.timestamp);
+      const v = grid_avg.metric && p[grid_avg.metric];
+      const vs = v != null && grid_avg.avg ? Math.round((v / grid_avg.avg - 1) * 100) : null;
       const nums = [
         p.views != null && `▶ 조회 ${num(p.views)}`,
         p.reach != null && `👤 도달 ${num(p.reach)}`,
@@ -520,6 +582,7 @@ function openDay(date) {
             ${p.isAd ? tag('ad') : ''} <span class="muted" style="display:inline">${pad(t.getHours())}:${pad(t.getMinutes())}</span></div>
           <p class="cap">${esc(p.caption)}</p>
           <div class="nums">${nums.map((n) => `<span>${esc(n)}</span>`).join('')}</div>
+          ${vs != null ? `<p class="muted" style="margin-top:6px;color:${vs >= 0 ? 'var(--ad)' : 'var(--reels)'}">이번 달 평균보다 ${vs >= 0 ? '+' : ''}${vs}% (${{ views: '조회수', reach: '도달', likes: '좋아요' }[grid_avg.metric]} 기준)</p>` : ''}
         </div>
       </div>`;
     }).join('')}</div>`;

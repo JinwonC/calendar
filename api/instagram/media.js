@@ -19,7 +19,7 @@
 
 const checkPasscode = require('../_lib/auth');
 
-const API_VERSION = 'v21.0';
+const API_VERSION = 'v23.0';
 const FIELDS = [
   'id', 'caption', 'media_type', 'media_product_type',
   'media_url', 'thumbnail_url', 'permalink', 'timestamp',

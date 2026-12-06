@@ -2,8 +2,26 @@
 
 인스타그램에 **이미 올린 게시물**(썸네일)과 **앞으로 올릴 계획**(릴스·캐러셀·피드·스토리·광고)을 한 달력에서 보는 페이지예요.
 
-- 페이지: `/calendar/`
-- 서버 함수: `/api/instagram/media?year=2026&month=12` (Meta API 호출, 토큰은 서버에만 있음)
+- 페이지: `/calendar/` (비밀번호로 잠겨 있어요)
+- 서버 함수
+  - `/api/instagram/media?year=2026&month=12`: 게시물, 좋아요·댓글, 조회수·도달·저장·공유, 광고 여부
+  - `/api/plans`: 업로드 계획 (Vercel Blob에 저장, 모든 기기에서 공유)
+
+## 지금 설정된 환경변수 (Vercel → Settings → Environment Variables)
+
+| 이름 | 용도 |
+|---|---|
+| `IG_ACCESS_TOKEN` | Meta 토큰 (`EAA…` 또는 `IGAA…`) |
+| `IG_USER_ID` | 인스타 계정 ID. `EAA…` 토큰일 때 필요 |
+| `CALENDAR_PASSWORD` | 캘린더 비밀번호. 바꾸려면 값을 수정하고 Redeploy |
+| `BLOB_READ_WRITE_TOKEN` | 계획 저장소. Blob 저장소 `minseo-calendar`를 연결하면 자동으로 생겨요 |
+
+## 조회수·광고 표시가 안 나올 때
+상단 상태줄에 `조회수·광고 표시 권한 없음`이 보이면 토큰에 권한이 빠진 거예요. 마우스를 올리면 Meta가 준 이유가 보여요.
+- 조회수·도달·저장·공유: `instagram_manage_insights` 권한
+- 광고 배지: `ads_read` 권한과, 토큰이 볼 수 있는 광고 계정
+
+Meta 앱의 Unified Login 설정(Configuration)에서 권한을 추가하고 토큰을 다시 만든 뒤 `IG_ACCESS_TOKEN`을 바꾸면 돼요.
 
 ## 1단계: 지금 바로 쓰기 (Meta 연결 없이)
 
@@ -14,7 +32,7 @@
 - 날짜 칸을 누르면 그날의 게시물과 계획을 크게 볼 수 있어요.
 - 키보드 ← → 로 달을 넘겨요.
 
-계획은 **이 브라우저(localStorage)에만** 저장돼요. 다른 기기로 옮기거나 백업할 때는 `백업` 버튼으로 내보내고 불러오세요.
+계획은 서버(Vercel Blob)에 저장돼서 휴대폰, 컴퓨터 어디서 열어도 같아요. 서버 저장소가 없을 때(로컬 테스트)는 브라우저에만 저장돼요. `백업` 버튼으로 파일로 내보내고 불러올 수도 있어요.
 
 ## 2단계: 인스타그램 연결
 

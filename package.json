@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Portfolio site plus the content calendar under /calendar",
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
+  }
+}

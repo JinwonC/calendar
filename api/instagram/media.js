@@ -65,7 +65,7 @@ module.exports = async function handler(req, res) {
   //   EAA… Facebook Login / system-user token  → graph.facebook.com/{ig-user-id}/media
   const isFacebookToken = token.startsWith('EAA') || !!process.env.IG_USER_ID;
   const posts = [];
-  let url;
+  let url, accountUrl;
 
   try {
     if (isFacebookToken) {
@@ -83,6 +83,7 @@ module.exports = async function handler(req, res) {
     } else {
       url = `https://graph.instagram.com/${API_VERSION}/me/media`;
     }
+    accountUrl = url.replace(/\/media$/, '') + `?fields=followers_count&access_token=${encodeURIComponent(token)}`;
     url += `?fields=${FIELDS}&limit=100&access_token=${encodeURIComponent(token)}`;
 
     // The media edge is newest first: page until we pass the start of the month.
@@ -125,12 +126,13 @@ module.exports = async function handler(req, res) {
   }
 
   const host = isFacebookToken ? 'https://graph.facebook.com' : 'https://graph.instagram.com';
-  const [insights, ads] = await Promise.all([
+  const [insights, ads, followers] = await Promise.all([
     addInsights(posts, host, token),
     isFacebookToken ? markAds(posts, token) : { ok: false, reason: 'Instagram 로그인 토큰은 광고 정보를 볼 수 없어요.' },
+    fetch(accountUrl).then((r) => r.json()).then((b) => b.followers_count ?? null).catch(() => null),
   ]);
 
-  const body = { posts, features: { insights, ads } };
+  const body = { posts, followers, features: { insights, ads } };
   cache.set(cacheKey, { at: Date.now(), body });
   res.status(200).json(body);
 };

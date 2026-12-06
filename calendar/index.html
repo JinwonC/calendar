@@ -92,8 +92,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .cell.has-post .plan .title { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
 .cell.has-post .plus { color: var(--ink); }
 .more { position: absolute !important; right: 5px; bottom: 5px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; font-weight: 700; border-radius: 8px; padding: 2px 6px; }
-.stats { position: absolute !important; left: 4px; right: 4px; bottom: 4px; display: flex; gap: 6px; justify-content: center; font-size: 10.5px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.8); white-space: nowrap; overflow: hidden; }
-.cell.has-post .more { bottom: 22px; }
+.stats { position: absolute !important; left: 4px; right: 4px; bottom: 4px; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 10.5px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.8); white-space: nowrap; overflow: hidden; line-height: 1.25; }
+.stats .row { display: flex; }
+.stats .er { font-size: 10px; opacity: .95; }
+.cell.has-post .more { bottom: 36px; }
 .adflag { position: absolute !important; right: 5px; top: 5px; background: var(--ad); color: #fff; font-size: 10px; font-weight: 800; border-radius: 6px; padding: 2px 5px; }
 .kind { position: absolute !important; left: 5px; top: 5px; background: rgba(0,0,0,.55); color: #fff; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 2px 5px; }
 
@@ -168,8 +170,9 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
   .cell .plus, .kind, .more { display: none; }
   .cell.has-post .num { font-size: 16px; margin: 0; justify-content: flex-start; padding-left: 3px; }
   .cell.hot::after { border-radius: 0; }
-  .stats { left: 1px; right: 1px; bottom: 3px; font-size: 10px; gap: 0; }
-  .stats span:not(:first-child) { display: none; }
+  .stats { left: 1px; right: 1px; bottom: 3px; font-size: 10px; }
+  .stats .opt { display: none; }
+  .stats .er { font-size: 9px; }
   .cell.has-post .plans { display: none; }
 
   /* Plans: a coloured bar plus two lines of title */
@@ -368,7 +371,7 @@ async function loadPosts(year, month) {
   let result;
   try {
     const r = await api(`${API_URL}?year=${year}&month=${month + 1}`);
-    result = r.ok ? { posts: r.body.posts || [], features: r.body.features || {} }
+    result = r.ok ? { posts: addEr(r.body.posts || [], r.body.followers), followers: r.body.followers, features: r.body.features || {} }
                   : { error: r.body.error || `http_${r.status}`, message: r.body.message };
   } catch (e) {
     if (e instanceof Locked) throw e;
@@ -377,6 +380,24 @@ async function loadPosts(year, month) {
   postCache.set(key, result);
   return result;
 }
+
+// Engagement rate. With views: (likes+comments+saves+shares) ÷ views.
+// Without (no insights permission): (likes+comments) ÷ followers.
+function interactions(p, withInsights) {
+  return (p.likes || 0) + (p.comments || 0) + (withInsights ? (p.saves || 0) + (p.shares || 0) : 0);
+}
+function erOf(list, followers) {
+  const views = list.reduce((a, p) => a + (p.views || 0), 0);
+  if (views > 0) return list.reduce((a, p) => a + interactions(p, true), 0) / views;
+  if (followers > 0 && list.some((p) => p.likes != null)) return list.reduce((a, p) => a + interactions(p, false), 0) / (followers * list.length);
+  return null;
+}
+function addEr(posts, followers) {
+  for (const p of posts) p.er = erOf([p], followers);
+  posts.followers = followers;
+  return posts;
+}
+const pct = (x) => `${(x * 100).toFixed(1)}%`;
 
 function postKind(p) {
   if (p.productType === 'REELS') return '릴스';
@@ -448,7 +469,12 @@ function drawGrid(posts) {
   }
   const scores = Object.values(dayScore);
   const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
-  grid_avg = { metric, avg };
+  // Same for engagement rate
+  const dayEr = {};
+  for (const [d, list] of Object.entries(byDay)) dayEr[d] = erOf(list, posts.followers);
+  const ers = Object.values(dayEr).filter((x) => x != null);
+  const avgEr = ers.length ? ers.reduce((a, b) => a + b, 0) / ers.length : null;
+  grid_avg = { metric, avg, avgEr, erBasis: posts.some((p) => p.views) ? 'views' : 'followers' };
 
   const days = ['일', '월', '화', '수', '목', '금', '토'];
   let html = days.map((d, i) => `<div class="dow ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</div>`).join('');
@@ -478,7 +504,7 @@ function drawGrid(posts) {
       </div>
       ${dayPosts.length > 1 ? `<span class="more">+${dayPosts.length - 1}</span>` : ''}
       ${dayPosts.some((p) => p.isAd) ? '<span class="adflag">광고</span>' : ''}
-      ${dayPosts.length ? cellStats(dayPosts, ratio) : ''}
+      ${dayPosts.length ? cellStats(dayPosts, ratio, dayEr[day], avgEr) : ''}
     </div>`;
   }
   const trailing = (7 - ((firstDow + last) % 7)) % 7;
@@ -490,16 +516,17 @@ function drawGrid(posts) {
 }
 
 // Totals for a day's posts: views (or reach) and likes.
-function cellStats(list, ratio) {
+function cellStats(list, ratio, er, avgEr) {
   const sum = (k) => list.some((p) => p[k] != null) ? list.reduce((a, p) => a + (p[k] || 0), 0) : null;
+  const arrow = (up) => up == null ? '' : up ? '<span class="trend up">▲</span>' : '<span class="trend down">▼</span>';
   const views = sum('views') ?? sum('reach');
   const likes = sum('likes');
-  const trend = ratio == null ? '' : ratio >= 1 ? '<span class="trend up">▲</span>' : '<span class="trend down">▼</span>';
   const first = views != null ? `▶ ${num(views)}` : likes != null ? `♥ ${num(likes)}` : '';
-  const second = views != null && likes != null ? `<span>&nbsp;·&nbsp;♥ ${num(likes)}</span>` : '';
-  return `<span class="stats"><span>${first}${trend}</span>${second}</span>`;
+  const second = views != null && likes != null ? `<span class="opt">&nbsp;·&nbsp;♥ ${num(likes)}</span>` : '';
+  const erLine = er != null ? `<span class="er">ER ${pct(er)}${arrow(avgEr ? er >= avgEr : null)}</span>` : '';
+  return `<span class="stats"><span class="row"><span>${first}${arrow(ratio == null ? null : ratio >= 1)}</span>${second}</span>${erLine}</span>`;
 }
-let grid_avg = { metric: null, avg: 0 };
+let grid_avg = { metric: null, avg: 0, avgEr: null, erBasis: null };
 
 // ---- Plan dialog ----------------------------------------------------------
 $('#type-options').innerHTML = Object.keys(TYPES).map((t) =>
@@ -574,7 +601,9 @@ function openDay(date) {
         p.comments != null && `💬 ${num(p.comments)}`,
         p.saves != null && `🔖 ${num(p.saves)}`,
         p.shares != null && `↗ ${num(p.shares)}`,
+        p.er != null && `ER ${pct(p.er)}`,
       ].filter(Boolean);
+      const erVs = p.er != null && grid_avg.avgEr ? Math.round((p.er / grid_avg.avgEr - 1) * 100) : null;
       return `<div class="post-row">
         <a class="thumb" href="${esc(p.permalink)}" target="_blank" rel="noopener" style="background-image:url('${esc(p.thumbnail || '')}')"></a>
         <div class="meta">
@@ -582,7 +611,8 @@ function openDay(date) {
             ${p.isAd ? tag('ad') : ''} <span class="muted" style="display:inline">${pad(t.getHours())}:${pad(t.getMinutes())}</span></div>
           <p class="cap">${esc(p.caption)}</p>
           <div class="nums">${nums.map((n) => `<span>${esc(n)}</span>`).join('')}</div>
-          ${vs != null ? `<p class="muted" style="margin-top:6px;color:${vs >= 0 ? 'var(--ad)' : 'var(--reels)'}">이번 달 평균보다 ${vs >= 0 ? '+' : ''}${vs}% (${{ views: '조회수', reach: '도달', likes: '좋아요' }[grid_avg.metric]} 기준)</p>` : ''}
+          ${vs != null ? `<p class="muted" style="margin-top:6px;color:${vs >= 0 ? 'var(--ad)' : 'var(--reels)'}">${{ views: '조회수', reach: '도달', likes: '좋아요' }[grid_avg.metric]} 이번 달 평균보다 ${vs >= 0 ? '+' : ''}${vs}%</p>` : ''}
+          ${erVs != null ? `<p class="muted" style="margin-top:2px;color:${erVs >= 0 ? 'var(--ad)' : 'var(--reels)'}">ER 이번 달 평균(${pct(grid_avg.avgEr)})보다 ${erVs >= 0 ? '+' : ''}${erVs}%</p>` : ''}
         </div>
       </div>`;
     }).join('')}</div>`;

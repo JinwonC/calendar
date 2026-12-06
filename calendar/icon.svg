@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Content calendar: a 3×3 grid of post tiles, the best day in red. Full-bleed; iOS rounds the corners. -->
+  <rect width="512" height="512" fill="#111111"/>
+  <g transform="translate(86 86)">
+    <rect x="0"   y="0"   width="96" height="96" rx="20" fill="#3a3a3a"/>
+    <rect x="122" y="0"   width="96" height="96" rx="20" fill="#5a5a5a"/>
+    <rect x="244" y="0"   width="96" height="96" rx="20" fill="#3a3a3a"/>
+    <rect x="0"   y="122" width="96" height="96" rx="20" fill="#5a5a5a"/>
+    <rect x="122" y="122" width="96" height="96" rx="20" fill="#e8284a"/>
+    <rect x="122" y="122" width="96" height="96" rx="20" fill="none" stroke="#ff8fa3" stroke-width="6"/>
+    <rect x="244" y="122" width="96" height="96" rx="20" fill="#3a3a3a"/>
+    <rect x="0"   y="244" width="96" height="96" rx="20" fill="#3a3a3a"/>
+    <rect x="122" y="244" width="96" height="96" rx="20" fill="#3a3a3a"/>
+    <rect x="244" y="244" width="96" height="96" rx="20" fill="#f2f2f2"/>
+    <path d="M276 292 l12 12 l22 -24" fill="none" stroke="#111" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

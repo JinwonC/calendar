@@ -46,11 +46,13 @@ module.exports = async function handler(req, res) {
 
   try {
     if (isFacebookToken) {
-      const userId = process.env.IG_USER_ID || await findInstagramUserId(token);
+      const notes = [];
+      const userId = process.env.IG_USER_ID || await findInstagramUserId(token, notes);
       if (!userId) {
         res.status(502).json({
           error: 'no_ig_account',
           message: '이 토큰으로 연결된 인스타그램 프로페셔널 계정을 찾지 못했어요. 인스타 계정이 페이스북 페이지에 연결되어 있는지 확인하거나 IG_USER_ID를 설정하세요.',
+          details: notes,
         });
         return;
       }
@@ -104,21 +106,38 @@ module.exports = async function handler(req, res) {
 
 // With a Facebook-type token, find the Instagram professional account behind it:
 // first through the Facebook Pages the token can see, then through a business it belongs to.
-async function findInstagramUserId(token) {
+async function findInstagramUserId(token, notes) {
   const get = async (path) => {
-    const r = await fetch(`https://graph.facebook.com/${API_VERSION}/${path}&access_token=${encodeURIComponent(token)}`);
+    const sep = path.includes('?') ? '&' : '?';
+    const r = await fetch(`https://graph.facebook.com/${API_VERSION}/${path}${sep}access_token=${encodeURIComponent(token)}`);
     const body = await r.json();
-    if (!r.ok || body.error) throw Object.assign(new Error((body.error && body.error.message) || `HTTP ${r.status}`), { meta: body.error });
+    if (!r.ok || body.error) throw new Error((body.error && body.error.message) || `HTTP ${r.status}`);
     return body;
   };
-  const pages = await get('me/accounts?fields=instagram_business_account&limit=100').catch(() => ({ data: [] }));
-  for (const p of pages.data || []) {
-    if (p.instagram_business_account) return p.instagram_business_account.id;
+  const attempt = async (label, path) => {
+    try { return await get(path); } catch (e) { notes.push(`${label}: ${e.message}`); return null; }
+  };
+
+  // Unified Login tokens may belong to the Instagram account itself.
+  const me = await attempt('me', 'me?fields=id,username,name');
+  if (me && me.username) return me.id;
+  if (me) notes.push(`me: ${me.name ? 'facebook user' : 'no username'}`);
+
+  const pages = await attempt('pages', 'me/accounts?fields=name,instagram_business_account&limit=100');
+  if (pages) {
+    for (const p of pages.data || []) {
+      if (p.instagram_business_account) return p.instagram_business_account.id;
+    }
+    notes.push(`pages: ${(pages.data || []).length} found, none with Instagram`);
   }
-  const biz = await get('me/businesses?fields=instagram_accounts{id},owned_instagram_accounts{id}&limit=50').catch(() => ({ data: [] }));
-  for (const b of biz.data || []) {
-    const list = (b.owned_instagram_accounts && b.owned_instagram_accounts.data) || (b.instagram_accounts && b.instagram_accounts.data) || [];
-    if (list.length) return list[0].id;
+
+  const biz = await attempt('businesses', 'me/businesses?fields=owned_instagram_accounts{id},instagram_accounts{id}&limit=50');
+  if (biz) {
+    for (const b of biz.data || []) {
+      const list = (b.owned_instagram_accounts && b.owned_instagram_accounts.data) || (b.instagram_accounts && b.instagram_accounts.data) || [];
+      if (list.length) return list[0].id;
+    }
+    notes.push(`businesses: ${(biz.data || []).length} found, none with Instagram`);
   }
   return null;
 }

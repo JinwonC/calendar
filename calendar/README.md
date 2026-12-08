@@ -1,7 +1,7 @@
 # 콘텐츠 캘린더
 
 - 저장소: [JinwonC/calendar](https://github.com/JinwonC/calendar)
-- 사이트: https://minseo-lyart.vercel.app/calendar/ (Vercel 프로젝트 `minseo`)
+- 사이트: https://minseo-lyart.vercel.app/calendar/ (Vercel 프로젝트 `calendar`)
 
 인스타그램에 **이미 올린 게시물**(썸네일)과 **앞으로 올릴 계획**(릴스·캐러셀·피드·스토리·광고)을 한 달력에서 보는 페이지예요.
 
